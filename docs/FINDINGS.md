@@ -12,6 +12,28 @@ Each entry should include:
 
 ---
 
+## 2026-11-30 — Variables and `$(…)` now prompt everywhere, not just in loops; `$HOME` is exempt; reason text is now plain English
+
+**Status:** Three live-session prompts in a week (verification repo) plus a 25-command headless probe. Dan's call: one deny hook covering variables, command substitution and process substitution — plan 05.
+
+**Methodology:** headless marker-file probe (FINDINGS 2026-06-06), three fresh `claude -p` sessions, Air, **Claude Code 2.1.322**. Full table: `results/20261130_variable_expansion_probe.md`.
+
+**Results (summary):**
+- **Prompt:** any bare or braced variable other than `HOME` (`$USER`, `${USER}`, `$?`, `$HOME_x`), anywhere in the command, including a later segment of a `;` chain and inside double quotes (`"cost $5"`); command substitution `$(…)` in any position; a bare trailing `$`; a single-quoted `$` inside a `touch` path.
+- **Silent:** bare `$HOME` as a whole argument or path prefix (`echo $HOME`, `touch $HOME/…`, `git -C $HOME/…`); `$` inside single quotes in ordinary arguments (`awk '{print $1}'`, `grep 'x$'`, `jq '$ENV.HOME'`, `echo '$USER'`); escaped `"\$5"`; a plain `> file` redirect.
+- **Process substitution** `<(…)` (Dan's live paste): "A command used as a file in this command can't be checked before it runs" — same node as FINDINGS 2026-07-28, new wording.
+
+**Interpretation:**
+- **Supersedes two earlier findings.** The 2026-06-06 entry (and `block_loop_with_pipe.py`'s docstring) say a variable is fine at top level and bails only inside a loop body; FINDINGS probe 03 says `$(…)` never bails. Both are false on 2.1.322. Most likely the matcher changed between versions; we did not re-run the June probes on the old version, so "changed" is inferred, not shown.
+- **`$HOME` is special-cased** by the matcher, probably as a known-safe variable. Only bare `$HOME` was tested; `"$HOME"`, `${HOME}` and other common variables are unknown.
+- **Reason text changed format.** The matcher no longer names the tree-sitter node ("Contains simple_expansion"); it says what it can't check in plain English ("A variable…", "A variable in braces…", "A nested command…", "A command used as a file…"). The node names in earlier entries still map onto these: `simple_expansion` → "A variable", `command_substitution` → "A nested command", `process_substitution` → "A command used as a file".
+
+**Impact on the hooks:** new Strategy-2 hook per `plans/05_block_variable_and_substitution.md`. `block_loop_with_pipe.py`'s variable branch becomes redundant but harmless (keep it; its pipe branch is still needed); its docstring needs correcting. The curator agent's triage should recognise the new wording.
+
+**Confidence:** High on the rows probed (marker files are ground truth, matched reports in all 25 rows). Medium on generalising from `touch`/`echo`/`git` to every verb. Low on *why* (`$HOME` whitelist vs. some path-specific rule).
+
+---
+
 ## 2026-11-11 — Unlisted `VAR=val` prefix prompts; `env VAR=val cmd` runs silently — and also slips past deny rules. Recorded, not fixed.
 
 **Status:** Weirdo from a live session (verification repo), triaged in a dotfiles session with two probes. **No change made** — Dan's call, 2026-11-11: noted only, returning to auto mode for now (auto mode's classifier preempts these prompts; FINDINGS 2026-09-02).
